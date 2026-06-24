@@ -6,12 +6,13 @@
 /*   By: halbit <halbit@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/06/01 19:53:56 by halbit            #+#    #+#             */
-/*   Updated: 2026/06/22 21:55:11 by halbit           ###   ########.fr       */
+/*   Updated: 2026/06/24 22:00:23 by halbit           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 #ifndef MINISHELL_H
 # define MINISHELL_H
+# define _POSIX_C_SOURCE 200809L
 
 # include "libft/libft.h"
 # include <errno.h>
@@ -69,6 +70,9 @@ typedef struct s_program_info
 	int		exit_status;
 }	t_info;
 
+void	free_vars(t_info *vars);
+void	free_cmds(t_cmd *cmds);
+
 /* env linked list */
 t_env	*env_copy(char **envp);
 void	free_env(t_env *env);
@@ -82,11 +86,15 @@ char	*get_path(char *cmd, t_env *env);
 char	*find_path_in_env(t_env *env);
 char	*search_in_paths(char **paths, char *cmd);
 
+/* signals */
+void	setup_heredoc_signals(void);
+void	setup_interactive_signals(void);
+
 /* redirections + heredoc */
 t_redir	*new_redir(t_redir_type type, char *file);
 void	free_redirs(t_redir *redirs);
 int		open_redirections(t_cmd *cmds, t_info *info);
-int		handle_heredoc(char *delim, t_env *env);
+int		handle_heredoc(char *delim, t_info *info, t_cmd *cmd);
 
 /* builtins */
 int		is_builtin(char *cmd);

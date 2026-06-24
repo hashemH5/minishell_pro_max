@@ -6,7 +6,7 @@
 /*   By: halbit <halbit@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/06/08 21:08:06 by halbit            #+#    #+#             */
-/*   Updated: 2026/06/23 22:24:00 by halbit           ###   ########.fr       */
+/*   Updated: 2026/06/24 22:12:41 by halbit           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -22,9 +22,17 @@ static int	exec_builtin_redir(t_cmd *cmd, t_info *info)
 	saved[0] = dup(STDIN_FILENO);
 	saved[1] = dup(STDOUT_FILENO);
 	if (cmd->infile != -1)
+	{
 		dup2(cmd->infile, STDIN_FILENO);
+		close(cmd->infile);
+		cmd->infile = -1;
+	}
 	if (cmd->outfile != -1)
+	{
 		dup2(cmd->outfile, STDOUT_FILENO);
+		close(cmd->outfile);
+		cmd->outfile = -1;
+	}
 	ret = exec_builtin(cmd, info);
 	dup2(saved[0], STDIN_FILENO);
 	dup2(saved[1], STDOUT_FILENO);
@@ -75,7 +83,11 @@ static int	wait_child(pid_t pid)
 	if (WIFEXITED(status))
 		return (WEXITSTATUS(status));
 	if (WIFSIGNALED(status))
+	{
+		if (WTERMSIG(status) == SIGQUIT)
+			write(1, "Quit (core dumped)\n", 19);
 		return (128 + WTERMSIG(status));
+	}
 	return (0);
 }
 
@@ -103,5 +115,15 @@ int	execute(t_cmd *cmd, t_info *info)
 	if (pid == 0)
 		child_process(cmd, info, path);
 	free(path);
+	if (cmd->infile != -1)
+	{
+		close(cmd->infile);
+		cmd->infile = -1;
+	}
+	if (cmd->outfile != -1)
+	{
+		close(cmd->outfile);
+		cmd->outfile = -1;
+	}
 	return (wait_child(pid));
 }

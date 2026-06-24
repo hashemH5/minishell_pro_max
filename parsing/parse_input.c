@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   parse_input.c                                      :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: melshata <melshata@student.42.fr>          +#+  +:+       +#+        */
+/*   By: halbit <halbit@student.42.fr>              +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/06/16 17:58:29 by melshata          #+#    #+#             */
-/*   Updated: 2026/06/23 21:58:15 by melshata         ###   ########.fr       */
+/*   Updated: 2026/06/24 21:46:05 by halbit           ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -43,7 +43,7 @@ void	free_vars(t_info *vars)
 
 void	reset_line(void)
 {
-	write(1, "\n", 2);
+	write(1, "\n", 1);
 	rl_on_new_line();
 	rl_replace_line("", 0);
 	rl_redisplay();
@@ -466,11 +466,28 @@ static void	append_redir(t_redir **head, t_redir *r)
 	cur->next = r;
 }
 
+int	command_looping(char **arr, t_cmd *last, int i)
+{
+	if (ft_strncmp(arr[i], "|", 2) == 0)
+		last->next = create_command_node();
+	else if (ft_strncmp(arr[i], "<<", 3) == 0 && arr[i + 1])
+		append_redir(&last->redirs, new_redir(REDIR_HEREDOC, arr[++i]));
+	else if (ft_strncmp(arr[i], "<", 2) == 0 && arr[i + 1])
+		append_redir(&last->redirs, new_redir(REDIR_IN, arr[++i]));
+	else if (ft_strncmp(arr[i], ">>", 3) == 0 && arr[i + 1])
+		append_redir(&last->redirs, new_redir(REDIR_APPEND, arr[++i]));
+	else if (ft_strncmp(arr[i], ">", 2) == 0 && arr[i + 1])
+		append_redir(&last->redirs, new_redir(REDIR_OUT, arr[++i]));
+	else
+		last->command_args = add_arg_to_arr(
+				last->command_args, &arr[i], 1, 0);
+	return (i);
+}
+
 static t_cmd	*parsing_commands(t_info *vars)
 {
 	t_cmd		*head;
 	t_cmd		*last;
-	t_redir		*redir;
 	char		**arr;
 	int			i;
 
@@ -480,31 +497,20 @@ static t_cmd	*parsing_commands(t_info *vars)
 	while (arr && arr[i])
 	{
 		last = last_command(head);
-		if (ft_strncmp(arr[i], "|", 2) == 0)
-			last->next = create_command_node();
-		else if (ft_strncmp(arr[i], "<<", 3) == 0 && arr[i + 1])
-		{
-			redir = new_redir(REDIR_HEREDOC, arr[++i]);
-			append_redir(&last->redirs, redir);
-		}
-		else if (ft_strncmp(arr[i], "<", 2) == 0 && arr[i + 1])
-		{
-			redir = new_redir(REDIR_IN, arr[++i]);
-			append_redir(&last->redirs, redir);
-		}
-		else if (ft_strncmp(arr[i], ">>", 3) == 0 && arr[i + 1])
-		{
-			redir = new_redir(REDIR_APPEND, arr[++i]);
-			append_redir(&last->redirs, redir);
-		}
-		else if (ft_strncmp(arr[i], ">", 2) == 0 && arr[i + 1])
-		{
-			redir = new_redir(REDIR_OUT, arr[++i]);
-			append_redir(&last->redirs, redir);
-		}
-		else
-			last->command_args = add_arg_to_arr(
-					last->command_args, &arr[i], 1, 0);
+		i = command_looping(arr, last, i);
+		// if (ft_strncmp(arr[i], "|", 2) == 0)
+		// 	last->next = create_command_node();
+		// else if (ft_strncmp(arr[i], "<<", 3) == 0 && arr[i + 1])
+		// 	append_redir(&last->redirs, new_redir(REDIR_HEREDOC, arr[++i]));
+		// else if (ft_strncmp(arr[i], "<", 2) == 0 && arr[i + 1])
+		// 	append_redir(&last->redirs, new_redir(REDIR_IN, arr[++i]));
+		// else if (ft_strncmp(arr[i], ">>", 3) == 0 && arr[i + 1])
+		// 	append_redir(&last->redirs, new_redir(REDIR_APPEND, arr[++i]));
+		// else if (ft_strncmp(arr[i], ">", 2) == 0 && arr[i + 1])
+		// 	append_redir(&last->redirs, new_redir(REDIR_OUT, arr[++i]));
+		// else
+		// 	last->command_args = add_arg_to_arr(
+		// 			last->command_args, &arr[i], 1, 0);
 		i++;
 	}
 	return (head);
@@ -534,6 +540,7 @@ static int	command_process(t_info *vars)
 {
 	t_cmd	*cmd;
 
+	signal(SIGINT, SIG_IGN);
 	cmd = parsing_commands(vars);
 	if (open_redirections(cmd, vars))
 	{
@@ -541,6 +548,8 @@ static int	command_process(t_info *vars)
 		return (1);
 	}
 	vars->exit_status = execute(cmd, vars);
+	if (vars->exit_status == 130)
+		write(1, "\n", 1);
 	free_cmds(cmd);
 	return (vars->exit_status);
 }
@@ -559,6 +568,31 @@ static void	reset_vars(t_info *vars)
 	vars->line = NULL;
 }
 
+void	main_loop(char **line, t_info *vars)
+{
+	set_signals();
+	*line = readline("minishell$");
+	if (g_signal)
+	{
+		vars->exit_status = g_signal;
+		g_signal = 0;
+	}
+	if (*line == NULL)
+	{
+		ft_putstr_fd("exit\n", 1);
+		free_vars(vars);
+		exit(0);
+	}
+	if (*line && (*line)[0])
+		add_history(*line);
+	reset_vars(vars);
+	vars->line = *line;
+	vars->arg_arr = split_input_words(*line, vars);
+	vars->label_arr = labelizing(vars);
+	if (validate_label(vars))
+		command_process(vars);
+}
+
 int	main(int ac, char **av, char **env)
 {
 	t_info	*vars;
@@ -566,26 +600,28 @@ int	main(int ac, char **av, char **env)
 
 	(void)ac;
 	(void)av;
+	g_signal = 0;
 	vars = vars_init(NULL, env);
 	if (!vars)
 		return (1);
 	while (1)
 	{
-		set_signals();
-		line = readline("minishell$");
-		if (line == NULL)
-		{
-			free_vars(vars);
-			exit(0);
-		}
-		if (line && line[0])
-			add_history(line);
-		reset_vars(vars);
-		vars->line = line;
-		vars->arg_arr = split_input_words(line, vars);
-		vars->label_arr = labelizing(vars);
-		if (validate_label(vars))
-			command_process(vars);
+		main_loop(&line, vars);
+		// set_signals();
+		// line = readline("minishell$");
+		// if (line == NULL)
+		// {
+		// 	free_vars(vars);
+		// 	exit(0);
+		// }
+		// if (line && line[0])
+		// 	add_history(line);
+		// reset_vars(vars);
+		// vars->line = line;
+		// vars->arg_arr = split_input_words(line, vars);
+		// vars->label_arr = labelizing(vars);
+		// if (validate_label(vars))
+		// 	command_process(vars);
 	}
 	return (0);
 }
